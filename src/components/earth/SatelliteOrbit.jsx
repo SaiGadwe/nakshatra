@@ -1,122 +1,159 @@
-import React, { useRef, useMemo, memo } from "react";
+import React, { useRef, useMemo, memo, useEffect, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html, Trail } from "@react-three/drei";
 import * as THREE from "three";
 import { getRiskColor } from "../../utils/riskColorMapper";
-import { ISRO_TLE_DATA, computeOrbitalPosition } from "./orbitalData";
+import {
+  buildSatrec, getScenePosition, buildOrbitRing,
+  getMoonPosition, getL1Position, ORBIT_PERIODS,
+} from "./propagation";
+import { ISRO_SATELLITES_TLE } from "./tleData";
 
-// Visual scale: Earth real radius 6371km → scene 2 units
-const EARTH_R_KM    = 6371;
-const SCENE_EARTH_R = 2.0;
-const KM_TO_SCENE   = SCENE_EARTH_R / EARTH_R_KM;
+export const SatelliteOrbit = memo(({ satellite, riskScore = 0, isSelected, onClick }) => {
+  const satRef  = useRef();
+  const auraRef = useRef();
+  const color   = getRiskColor(riskScore);
 
-export const SatelliteOrbit = memo(({ satellite, riskScore=0, isSelected, onClick }) => {
-  const satRef   = useRef();
-  const auraRef  = useRef();
-  const posRef   = useRef({ x:0, y:0, z:0 });
+  // Find TLE data for this satellite
+  const tleEntry = useMemo(() =>
+    ISRO_SATELLITES_TLE.find(s => s.id === satellite.id) || null,
+    [satellite.id]
+  );
 
-  // Get real TLE data for this satellite
-  const tleData  = ISRO_TLE_DATA[satellite.id] || ISRO_TLE_DATA["cartosat-3"];
-  const color    = getRiskColor(riskScore);
+  // Build satrec once
+  const satrec = useMemo(() => {
+    if (!tleEntry || tleEntry.isSpecial) return null;
+    return buildSatrec(tleEntry.tle1, tleEntry.tle2);
+  }, [tleEntry]);
 
-  // Build real orbit ring from actual orbital elements
+  // Build orbit ring (computed once at mount, reflects real orbital plane)
   const orbitPoints = useMemo(() => {
-    const pts = [];
-    const steps = 128;
-    const { altitude_km, inclination, raan, isMoon, isL1 } = tleData;
+    if (!tleEntry) return [];
+    if (tleEntry.moonOrbit || tleEntry.l1Point) return [];
+    if (!satrec) return [];
 
-    if (isL1 || isMoon) return [];
-
-    const orbitRadius = (EARTH_R_KM + altitude_km) * KM_TO_SCENE;
-    const incRad      = (inclination * Math.PI) / 180;
-    const raanRad     = (raan       * Math.PI) / 180;
-
-    for (let i = 0; i <= steps; i++) {
-      const angle  = (i / steps) * Math.PI * 2;
-      const cosA   = Math.cos(angle);
-      const sinA   = Math.sin(angle);
-      const cosR   = Math.cos(raanRad);
-      const sinR   = Math.sin(raanRad);
-      const cosI   = Math.cos(incRad);
-      const sinI   = Math.sin(incRad);
-
-      // ECI coordinates
-      const x = orbitRadius * (cosR * cosA - sinR * sinA * cosI);
-      const z = orbitRadius * (sinR * cosA + cosR * sinA * cosI);
-      const y = orbitRadius * (sinA * sinI);
-      pts.push(new THREE.Vector3(x, y, z));
-    }
-    return pts;
-  }, [tleData]);
+    const period = ORBIT_PERIODS[satellite.id] || 95;
+    const raw    = buildOrbitRing(satrec, period);
+    return raw.map(p => new THREE.Vector3(p.x, p.y, p.z));
+  }, [satrec, satellite.id, tleEntry]);
 
   const orbitGeo = useMemo(() => {
     if (!orbitPoints.length) return null;
-    return new THREE.BufferGeometry().setFromPoints(orbitPoints);
+    const geo = new THREE.BufferGeometry().setFromPoints(orbitPoints);
+    return geo;
   }, [orbitPoints]);
 
-  // Animate satellite along real orbit
+  // Animate satellite position every frame using real SGP4 propagation
   useFrame(({ clock }) => {
-    const t   = clock.getElapsedTime() * 1000 * 60; // speed up 60x for visibility
-    const pos = computeOrbitalPosition(tleData, t);
-    posRef.current = pos;
+    if (!satRef.current) return;
 
-    if (satRef.current) {
-      satRef.current.position.set(pos.x, pos.y, pos.z);
+    let pos;
+
+    if (tleEntry?.moonOrbit) {
+      pos = getMoonPosition(new Date());
+    } else if (tleEntry?.l1Point) {
+      pos = getL1Position();
+    } else if (satrec) {
+      // Real SGP4 propagation — accelerated for visualization
+      // Real time × 60 = orbital positions advance 60× faster
+      const speedUp  = 1;
+      const fakeDate = new Date(Date.now() + clock.getElapsedTime() * 1000 * speedUp * 60);
+      pos = getScenePosition(satrec, fakeDate);
+    } else {
+      // Fallback simple circular orbit
+      const t = clock.getElapsedTime();
+      const r = 2.6;
+      pos = { x: Math.cos(t * 0.3) * r, y: 0, z: Math.sin(t * 0.3) * r };
     }
 
+    satRef.current.position.set(pos.x, pos.y, pos.z);
+
+    // Aura pulse based on risk
     if (auraRef.current) {
+      const t2         = clock.getElapsedTime();
       const pulseSpeed = riskScore > 80 ? 4 : riskScore > 60 ? 2.5 : 1;
       const pulseMag   = riskScore > 80 ? 0.25 : 0.08;
-      const t2 = clock.getElapsedTime();
       auraRef.current.scale.setScalar(1 + Math.sin(t2 * pulseSpeed) * pulseMag);
       auraRef.current.material.opacity =
-        riskScore > 80 ? 0.35 + Math.sin(t2*pulseSpeed)*0.15 :
+        riskScore > 80 ? 0.38 + Math.sin(t2 * pulseSpeed) * 0.15 :
         riskScore > 60 ? 0.22 : 0.12;
     }
   });
 
-  const orbitAlpha = isSelected ? 0.85 : 0.28;
-  const auraSize   = 0.09;
+  const orbitAlpha = isSelected ? 0.9 : 0.3;
 
   return (
     <group>
       {/* Real orbit ring */}
       {orbitGeo && (
         <line geometry={orbitGeo}>
-          <lineBasicMaterial color={color} transparent opacity={orbitAlpha}
-            depthWrite={false} blending={THREE.AdditiveBlending} />
+          <lineBasicMaterial
+            color={color}
+            transparent
+            opacity={orbitAlpha}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
         </line>
       )}
 
-      {/* Satellite body */}
+      {/* Satellite body with trail */}
       <group ref={satRef}>
-        <Trail width={0.02} length={16} color={color}
-          attenuation={t => t*t} decay={1}>
+        <Trail
+          width={0.022}
+          length={14}
+          color={color}
+          attenuation={t => t * t}
+          decay={1}
+        >
           <mesh onClick={onClick}>
             <sphereGeometry args={[0.05, 8, 8]} />
-            <meshBasicMaterial color={isSelected?"#ffffff":color} toneMapped={false} />
+            <meshBasicMaterial
+              color={isSelected ? "#ffffff" : color}
+              toneMapped={false}
+            />
           </mesh>
         </Trail>
 
-        {/* Aura */}
+        {/* Aura glow */}
         <mesh ref={auraRef}>
-          <sphereGeometry args={[auraSize*3.5, 12, 12]} />
-          <meshBasicMaterial color={color} transparent opacity={0.15}
-            depthWrite={false} blending={THREE.AdditiveBlending} />
+          <sphereGeometry args={[0.18, 10, 10]} />
+          <meshBasicMaterial
+            color={color}
+            transparent
+            opacity={0.15}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
         </mesh>
 
         {/* Label */}
-        <Html distanceFactor={14} position={[0, auraSize*5.5, 0]}
-          center occlude={false} style={{ pointerEvents:"none" }}>
-          <div onClick={onClick} style={{
-            color, fontSize:9, fontFamily:"Orbitron,sans-serif",
-            fontWeight:700, whiteSpace:"nowrap",
-            textShadow:`0 0 8px ${color}`,
-            padding:"2px 6px", background:"rgba(2,8,23,0.75)",
-            borderRadius:4, border:`1px solid ${color}44`,
-            letterSpacing:"0.06em", pointerEvents:"auto", cursor:"pointer",
-          }}>
-            {satellite.shortName || satellite.name?.split("-")[0]}
+        <Html
+          distanceFactor={14}
+          position={[0, 0.22, 0]}
+          center
+          occlude={false}
+          style={{ pointerEvents: "none" }}
+        >
+          <div
+            onClick={onClick}
+            style={{
+              color,
+              fontSize:      9,
+              fontFamily:    "Orbitron, sans-serif",
+              fontWeight:    700,
+              whiteSpace:    "nowrap",
+              textShadow:    `0 0 8px ${color}`,
+              padding:       "2px 6px",
+              background:    "rgba(2,8,23,0.78)",
+              borderRadius:  4,
+              border:        `1px solid ${color}44`,
+              letterSpacing: "0.06em",
+              pointerEvents: "auto",
+              cursor:        "pointer",
+            }}
+          >
+            {tleEntry?.shortName || satellite.shortName || satellite.id.toUpperCase()}
           </div>
         </Html>
       </group>

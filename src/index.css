@@ -170,3 +170,92 @@ html, body, #root {
 
 /* SVG satellite icon */
 .sat-icon { filter: drop-shadow(0 0 4px currentColor); }
+
+/* ── Mobile responsiveness ──────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .page-wrapper { padding-top: 120px !important; }
+
+  /* Nav bar wraps on mobile */
+  nav { flex-wrap: wrap; height: auto !important; padding: 8px 12px !important; gap: 8px !important; }
+
+  /* Dashboard stacks vertically */
+  .dashboard-grid {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto !important;
+  }
+  .dashboard-globe { grid-column: 1 !important; grid-row: auto !important; height: 300px !important; }
+  .dashboard-telemetry { grid-column: 1 !important; overflow-x: auto; }
+  .dashboard-chart { grid-column: 1 !important; }
+  .dashboard-map { grid-column: 1 !important; }
+  .dashboard-satellites { grid-column: 1 !important; }
+  .dashboard-advisory { grid-column: 1 !important; }
+
+  /* Satellites page stacks */
+  .satellites-layout { grid-template-columns: 1fr !important; }
+  .satellites-sidebar { max-height: 300px; overflow-y: auto; }
+
+  /* Grid map stacks */
+  .gridmap-layout { grid-template-columns: 1fr !important; }
+
+  /* Telemetry strip scrolls */
+  .telemetry-strip { overflow-x: auto; flex-wrap: nowrap !important; }
+  .telemetry-strip > * { min-width: 110px !important; }
+
+  /* Advisory grid stacks */
+  .advisory-grid { grid-template-columns: 1fr !important; }
+
+  /* Nav links hidden on mobile, show hamburger hint */
+  .nav-links { display: none; }
+  .nav-center { flex-direction: column; gap: 4px; }
+}
+
+@media (max-width: 480px) {
+  .stat-strip { flex-wrap: wrap; }
+  .stat-strip > * { min-width: calc(50% - 4px) !important; }
+}
+
+/* ── MOBILE RESPONSIVE ───────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .page-wrapper { padding-top: 64px !important; }
+
+  /* NavBar mobile: hide nav links, shrink */
+  .navbar-links { display: none !important; }
+  .navbar-status { display: none !important; }
+
+  /* Telemetry strip horizontal scroll */
+  .telemetry-strip { overflow-x: auto; white-space: nowrap; }
+
+  /* Leaflet map smaller on mobile */
+  .leaflet-container { min-height: 220px !important; }
+}
+
+/* ── PRINT (PDF export) ───────────────────────────────────────────────────── */
+@media print {
+  body { background: #020817 !important; color: #E8F4FD !important; }
+  .no-print { display: none !important; }
+}
+
+/* ── SELECTION COLOR ────────────────────────────────────────────────────── */
+::selection { background: rgba(0,212,255,0.25); color: #E8F4FD; }
+
+/* ── FOCUS RING ─────────────────────────────────────────────────────────── */
+button:focus-visible, a:focus-visible {
+  outline: 2px solid rgba(0,212,255,0.6);
+  outline-offset: 2px;
+}
+
+/* ── SMOOTH SCROLLING ───────────────────────────────────────────────────── */
+html { scroll-behavior: smooth; }
+
+/* ── CARD HOVER TRANSITIONS ─────────────────────────────────────────────── */
+.glass:hover { border-color: rgba(0,212,255,0.25) !important; }
+
+/* ── ANIMATED UNDERLINE FOR NAV ─────────────────────────────────────────── */
+.nav-link-active::after {
+  content: "";
+  position: absolute;
+  bottom: -2px; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #00D4FF, transparent);
+  border-radius: 1px;
+}

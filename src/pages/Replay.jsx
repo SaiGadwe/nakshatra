@@ -114,7 +114,7 @@ export default function Replay() {
                     {sc2.label}
                   </span>
                   <span style={{ fontSize:11,color:active?"#00D4FF":"#546E7A",
-                    fontFamily:"Orbitron,sans-serif",fontSize:10,letterSpacing:"0.08em" }}>
+                    fontFamily:"Orbitron,sans-serif",letterSpacing:"0.08em" }}>
                     {active?"● LOADED":"LOAD STORM →"}
                   </span>
                 </div>

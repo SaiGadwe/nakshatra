@@ -43,7 +43,7 @@ export const useStormStore = create((set, get) => ({
   },
 
   // ── Actions ───────────────────────────────────────────────────────────────
-  setSolarWind:     (d)  => set({ solarWind: d }),
+  setSolarWind: (d) => set(state => ({ solarWind: typeof d === "function" ? d(state.solarWind) : d })),
   setKpForecast:    (d)  => set({ kpForecast: d }),
   setKpChartData:   (d)  => set({ kpChartData: d }),
   setSatellites:    (d)  => set({ satellites: d }),
